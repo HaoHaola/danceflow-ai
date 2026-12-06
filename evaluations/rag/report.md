@@ -1055,7 +1055,7 @@ Encoder 載入 0.433 s。Reranker 載入 0.763 s。
 
 ### Week 2.6 完整 30 題 generation 評分收尾
 
-2026-12-06 使用者實際操作 Streamlit RAG 介面並確認正常。這筆瀏覽器驗證獨立於先前的 HTTP 與 AppTest 紀錄，既有生成回答、品質評分及引用查核結果沿用。
+Week 2.6 已完成。2026-12-06 使用者實際操作 Streamlit RAG 介面並確認正常。這筆瀏覽器驗證獨立於先前的 HTTP 與 AppTest 紀錄，既有生成回答、品質評分及引用查核結果沿用。
 
 2026-11-28（Asia/Taipei）。以完整附件 `DanceFlow-Week2.6-final-review.zip` 為唯一回填來源。核對現行 generation dataset `ebcc2a80454a8e71c7c3c7a3d80cac5e03a1bd88694f682471c39a6afab12e64`、retrieval dataset `068393d2d328d5eb85a4d5ba03e0594d92614e9bdbd196683d71806c759e39d3`、30 題題面與 60 筆原始 JSON。回填後原答及 sources 的檔案雜湊均一致。
 
@@ -1072,4 +1072,4 @@ Encoder 載入 0.433 s。Reranker 載入 0.763 s。
 
 現行 60 筆有效用量 70,940 tokens（RAG 61,936、LLM-only 9,004）。歷次評估 API 76 次、89,452 tokens，包含被取代的回答。批次計時口徑不同，token 數不代表金額。30 題是曾用於調整的開發集，0–2 量表較粗且每題每模式只生成一次，分差不足以支持獨立測試集的泛化結論。
 
-本機 `local/week2.6/generation-pairs-v1-approved.1/` 的 `scores-final.json`、`citation-review-final.json`、`review.md` 與 `summary.json` 記錄逐筆依據與重算統計。重讀驗證 180 個品質欄皆有合法分數、語言分組與配對統計符合附件、引用編號與相對檔案連結有效。維持 v2，覆蓋性／互補選段優化、獨立新題集和 dense／v2 配對生成對照延後。此輪只回填評分與文件，未呼叫生成、重建向量或更動產品設定。
+本機 `local/week2.6/generation-pairs-v1-approved.1/` 的 `scores-final.json`、`citation-review-final.json`、`review.md` 與 `summary.json` 記錄逐筆依據與重算統計。重讀驗證 180 個品質欄皆有合法分數、語言分組與配對統計符合附件、引用編號與相對檔案連結有效。產品維持 `evidence-v2`，reranker 覆蓋性／互補選段優化、獨立測試集和 dense／v2 配對生成對照延後。此輪只回填評分與文件，未呼叫生成、重建向量或更動產品設定。

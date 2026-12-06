@@ -132,15 +132,15 @@ Week 2.3 的交付檔案如下。
 - **目前離線驗證**。API job 同條件為 151 passed、5 MySQL 測試 deselected。這批變更的遠端 CI 尚未執行。
 - **五題評分完成**。ChatGPT 協助審查，使用者於對話確認。兩種模式各五題，三項全部 2／2／2。這批 pilot 分數未呈現 RAG 品質提升。RAG 提供可追溯依據，補充例子仍需核對歸屬。評分與理由另存同目錄的 `scores-v1.json` 及 `review.md`。
 - **FastAPI 問答 endpoint 已驗證**。`POST /api/v1/knowledge/ask` 共用 CLI 的 RAG service，首個有效請求驗證並載入模型，後續在同一程序重用。Swagger 與 OpenAPI 路由已確認。一次真實 HTTP 請求回 200，使用 2,850 tokens，客戶端耗時 23.099 秒。獨立結果在 `evaluations/rag/local/week2.5/api-smoke-v1.json`。
-- **Endpoint 離線驗證**。167 passed、5 MySQL 測試 deselected。當時未量測真實 warm request，後續 Streamlit 驗證見下方。完整 30 題 generation 與此分支遠端 CI 仍待執行。
+- **Endpoint 離線驗證**。167 passed、5 MySQL 測試 deselected。當時未量測真實 warm request，後續 Streamlit 驗證見下方。完整 generation 評估見 Week 2.6。
 - **Knowledge API schema 歸位**。四個問答 Pydantic models 移至 `backend/app/schemas.py`，路由與 runtime 維持在 `knowledge.py`。搬移前後 OpenAPI 一致。離線回歸 167 passed、5 MySQL 測試 deselected，無 key 時 `/health` 回 200、問答回 503，且未載入 RAG runtime。
 
 - **Streamlit 單題問答介面已完成**。繁中介面接受中英文題目，表單提交後透過 HTTP 呼叫既有問答 API。回答引用與其他取回來源分開，執行資訊可展開，Session State 保存成功結果。
-- **Streamlit 離線與本機驗證**。前端 AppTest 9 passed，backend 非 MySQL 167 passed、5 deselected。獨立前端 CI job 已配置，遠端未執行。Streamlit 頁面及 backend health 回 200。AppTest 經真實 HTTP 對同一 backend 程序送兩筆問答，首筆與後續的 HTTP 耗時為 21.645／8.932 秒，均回 200 並確認完整回答與五筆來源可顯示。未操作瀏覽器 UI。完整結果在 `evaluations/rag/local/week2.5/streamlit-smoke-v1.json`。
+- **Streamlit 離線與本機驗證**。前端 AppTest 9 passed，backend 非 MySQL 167 passed、5 deselected。獨立前端 CI job 已配置。Streamlit 頁面及 backend health 回 200。AppTest 經真實 HTTP 對同一 backend 程序送兩筆問答，首筆與後續的 HTTP 耗時為 21.645／8.932 秒，均回 200 並確認完整回答與五筆來源可顯示。未操作瀏覽器 UI。完整結果在 `evaluations/rag/local/week2.5/streamlit-smoke-v1.json`。
 
 ### Week 2.5 本機串接 checkpoint
 
-五題 pilot 評分、真實 FastAPI HTTP smoke，以及 Streamlit AppTest 連真實 backend 的冷／熱請求驗證均已完成。這批 pilot 的兩種模式三項皆為 2／2／2，未呈現 RAG 的品質分數提升。截至此 checkpoint，瀏覽器 UI 操作與完整 30 題 generation 評估尚待驗證，結果見下方 Week 2.6。原始評估與 smoke 產物留在 Git 忽略的本機目錄。
+五題 pilot 評分、真實 FastAPI HTTP smoke，以及 Streamlit AppTest 連真實 backend 的冷／熱請求驗證均已完成。這批 pilot 的兩種模式三項皆為 2／2／2，未呈現 RAG 的品質分數提升。瀏覽器人工驗證與完整 30 題 generation 評估結果見下方 Week 2.6。原始評估與 smoke 產物留在 Git 忽略的本機目錄。
 
 ## Week 2.6 Generation 標註擴充
 
@@ -155,7 +155,7 @@ Week 2.3 的交付檔案如下。
 - **七題題面與標註原位修訂及重測完成**。同一 30 題、繁中／英文各 15 題。七題的新題面依使用者授權，標註細則仍待人工審查。重新計算 30 題 query 並比較 dense／v2。兩者 top-5 的充分方案皆為 29/30，v2 救回 Arm Wave、漏掉 body wave。七題各跑兩模式一次，14/14 完成，其餘 46 筆雜湊一致。現行 60 筆 70,940 tokens，歷次評估 API 76 次、89,452 tokens。本輪結果的人評及引用判定留空，待新一輪審查。交接 ZIP 存於本機 `evaluations/rag/local/week2.6/DanceFlow-Week2.6-seven-amended-human-review.zip`。
 
 - **Week 2.6 完成：30 題 generation 評估與審查收尾**。依 `DanceFlow-Week2.6-final-review.zip` 回填獨立品質與引用紀錄。ChatGPT 協助審查，使用者核定特定裁決。RAG C／R／A 為 **60／59／59**（178/180），LLM-only 為 **58／56／58**（172/180）。配對 3／1／26 為 RAG 較高／LLM-only 較高／同分。180 個品質分數均已填，60 筆原始回答雜湊一致。完整逐題對照在本機 `evaluations/rag/local/week2.6/generation-pairs-v1-approved.1/review.md`。
-- **判讀與待辦**。在這組 30 題開發集上，RAG 的回答品質有小幅提升，尚未驗證獨立測試集的泛化效果。RAG 提供可追溯來源，引用支持獨立記錄。Step-glide 仍有引用齊全但步驟不足的情況。維持 `evidence-v2`，延後覆蓋性與互補選段優化、獨立新題集及 dense／v2 配對生成對照。Speed-wall 的題面語境限制保留，本輪未再修題或重測。[完整評估](../evaluations/rag/report.md#week-26-完整-30-題-generation-評分收尾)
+- **判讀與待辦**。在這組 30 題開發集上，RAG 的回答品質有小幅提升，尚未驗證獨立測試集的泛化效果。分數解讀受限於開發集曾用於調整、每題每模式只生成一次，以及 0–2 分量表較粗。RAG 提供可追溯來源，引用支持獨立記錄。Step-glide 仍有引用齊全但步驟不足的情況。維持 `evidence-v2`，延後覆蓋性與互補選段優化、獨立新題集及 dense／v2 配對生成對照。Speed-wall 的題面語境限制保留，本輪未再修題或重測。[完整評估](../evaluations/rag/report.md#week-26-完整-30-題-generation-評分收尾)
 
 - **2026-12-06 瀏覽器 UI 人工驗證**。使用者實際操作 Streamlit RAG 介面並確認正常。此紀錄與先前的真實 HTTP、AppTest 驗證分開。本次文件收尾沿用既有測試結果。
 
