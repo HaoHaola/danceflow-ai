@@ -1055,6 +1055,8 @@ Encoder 載入 0.433 s。Reranker 載入 0.763 s。
 
 ### Week 2.6 完整 30 題 generation 評分收尾
 
+2026-12-06 使用者實際操作 Streamlit RAG 介面並確認正常。這筆瀏覽器驗證獨立於先前的 HTTP 與 AppTest 紀錄，既有生成回答、品質評分及引用查核結果沿用。
+
 2026-11-28（Asia/Taipei）。以完整附件 `DanceFlow-Week2.6-final-review.zip` 為唯一回填來源。核對現行 generation dataset `ebcc2a80454a8e71c7c3c7a3d80cac5e03a1bd88694f682471c39a6afab12e64`、retrieval dataset `068393d2d328d5eb85a4d5ba03e0594d92614e9bdbd196683d71806c759e39d3`、30 題題面與 60 筆原始 JSON。回填後原答及 sources 的檔案雜湊均一致。
 
 審查為 ChatGPT 協助審查及使用者核定特定裁決，保留原五題的使用者確認溯源。七題僅題面修訂曾獲授權，細則是 ChatGPT 協助擬定，本批評分由使用者採用。細則原有待審狀態保留，題面、判準和 rubric 鎖定檔維持原樣。使用者核定 Bounce 手腳 RAG 與 House influences LLM-only 的 Correctness 為 2，Body Wave LLM-only 維持 C2。Step-glide 保持 RAG 2／1／1、LLM-only 2／2／2。
