@@ -140,7 +140,7 @@ Week 2.3 的交付檔案如下。
 
 ### Week 2.5 本機串接 checkpoint
 
-五題 pilot 評分、真實 FastAPI HTTP smoke，以及 Streamlit AppTest 連真實 backend 的冷／熱請求驗證均已完成。這批 pilot 的兩種模式三項皆為 2／2／2，未呈現 RAG 的品質分數提升。瀏覽器 UI 操作與完整 30 題 generation 評估待完成。原始評估與 smoke 產物留在 Git 忽略的本機目錄。
+五題 pilot 評分、真實 FastAPI HTTP smoke，以及 Streamlit AppTest 連真實 backend 的冷／熱請求驗證均已完成。這批 pilot 的兩種模式三項皆為 2／2／2，未呈現 RAG 的品質分數提升。截至此 checkpoint，瀏覽器 UI 操作與完整 30 題 generation 評估尚待驗證，結果見下方 Week 2.6。原始評估與 smoke 產物留在 Git 忽略的本機目錄。
 
 ## Week 2.6 Generation 標註擴充
 
@@ -155,4 +155,13 @@ Week 2.3 的交付檔案如下。
 - **七題題面與標註原位修訂及重測完成**。同一 30 題、繁中／英文各 15 題。七題的新題面依使用者授權，標註細則仍待人工審查。重新計算 30 題 query 並比較 dense／v2。兩者 top-5 的充分方案皆為 29/30，v2 救回 Arm Wave、漏掉 body wave。七題各跑兩模式一次，14/14 完成，其餘 46 筆雜湊一致。現行 60 筆 70,940 tokens，歷次評估 API 76 次、89,452 tokens。本輪結果的人評及引用判定留空，待新一輪審查。交接 ZIP 存於本機 `evaluations/rag/local/week2.6/DanceFlow-Week2.6-seven-amended-human-review.zip`。
 
 - **Week 2.6 完成：30 題 generation 評估與審查收尾**。依 `DanceFlow-Week2.6-final-review.zip` 回填獨立品質與引用紀錄。ChatGPT 協助審查，使用者核定特定裁決。RAG C／R／A 為 **60／59／59**（178/180），LLM-only 為 **58／56／58**（172/180）。配對 3／1／26 為 RAG 較高／LLM-only 較高／同分。180 個品質分數均已填，60 筆原始回答雜湊一致。完整逐題對照在本機 `evaluations/rag/local/week2.6/generation-pairs-v1-approved.1/review.md`。
-- **判讀與待辦**。在這組 30 題開發集上，RAG 的回答品質有小幅提升，尚未驗證獨立測試集的泛化效果。RAG 提供可追溯來源，引用支持獨立記錄。Step-glide 仍有引用齊全但步驟不足的情況。維持 `evidence-v2`，延後覆蓋性與互補選段優化、獨立新題集及 dense／v2 配對生成對照。Speed-wall 的題面語境限制保留，本輪未再修題或重測。瀏覽器 UI 操作檢查仍待完成。 [完整評估](../evaluations/rag/report.md#week-26-完整-30-題-generation-評分收尾)
+- **判讀與待辦**。在這組 30 題開發集上，RAG 的回答品質有小幅提升，尚未驗證獨立測試集的泛化效果。RAG 提供可追溯來源，引用支持獨立記錄。Step-glide 仍有引用齊全但步驟不足的情況。維持 `evidence-v2`，延後覆蓋性與互補選段優化、獨立新題集及 dense／v2 配對生成對照。Speed-wall 的題面語境限制保留，本輪未再修題或重測。[完整評估](../evaluations/rag/report.md#week-26-完整-30-題-generation-評分收尾)
+
+- **2026-12-06 瀏覽器 UI 人工驗證**。使用者實際操作 Streamlit RAG 介面並確認正常。此紀錄與先前的真實 HTTP、AppTest 驗證分開。本次文件收尾沿用既有測試結果。
+
+## Week 3 交接
+
+- **已完成**。Week 2.3–2.6 已建立 RAG CLI、FastAPI 問答、Streamlit 單題介面及 30 題成對生成評估。五題 pilot、完整評估與使用者裁決均有紀錄。功能已透過 PR #7 合併。
+- **啟動**。依 README 先啟動 Qdrant 並確認已載入鎖定向量，再以 RAG runtime 啟動 FastAPI（`127.0.0.1:8765`），最後啟動 Streamlit（`127.0.0.1:8501`）。可在 FastAPI 的 `/docs` 試用 `POST /api/v1/knowledge/ask`。 [FastAPI 與 Streamlit 啟動指令](../README.md#run-the-week-25-streamlit-interface)
+- **測試**。在 `backend/` 執行 `env -u OPENAI_API_KEY PYTHON_DOTENV_DISABLED=1 .venv/bin/python -m pytest -m 'not mysql'` 跑離線 API 測試。在 `frontend/` 執行 `.venv/bin/python -m pytest` 跑 AppTest。MySQL 與 Qdrant 另有整合 CI jobs。
+- **限制與後續**。30 題為開發集，每題每模式只生成一次，評分經 ChatGPT 協助及使用者裁決。引用支持與回答品質分開判定。保留 `evidence-v2`，覆蓋性與互補選段、獨立測試集、dense／rerank 配對生成比較延後。Week 3 的 Personalized Coach、LangGraph 與訓練紀錄依 roadmap 另行展開。 [開發路線圖](development-roadmap.md#week-3--personalized-coach-langgraph-and-training-history)
