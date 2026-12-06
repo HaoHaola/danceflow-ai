@@ -2,7 +2,9 @@
 
 DanceFlow AI is a street dance coaching and crew management platform in development.
 The current backend supports local user creation and lookup, as well as saving and
-reading weekly training plans. The training-plan draft endpoint is a placeholder.
+reading weekly training plans. Dance knowledge Q&A is available through a RAG CLI,
+a FastAPI endpoint, and a Streamlit interface. The training-plan draft endpoint
+is a placeholder.
 
 ## Project progress
 
@@ -16,6 +18,13 @@ reading weekly training plans. The training-plan draft endpoint is a placeholder
 | Week 2.3 | Embedded and ingested 154 chunks. The 30-question exact dense baseline retrieved a complete minimum evidence plan for 29 questions at top 5. |
 | Week 2.4 | Selected exact dense top-10 → Qwen3-Reranker-0.6B with `evidence-v2` → top-5 after comparing instruction variants and BGE on the same 30 development questions. |
 | Week 2.5 | Verified OpenAI connectivity and the local RAG CLI. Reviewed both modes for five pilot questions and connected the FastAPI RAG endpoint to a single-question Streamlit interface. |
+| Week 2.6 | Completed the 30-question paired generation evaluation. The user manually verified the Streamlit RAG UI in a browser and confirmed normal operation. |
+
+On the 30-question development set, answer quality improved slightly with RAG
+(178/180 versus 172/180 for LLM-only). RAG scored higher on 3 questions,
+LLM-only on 1, and 26 tied. Generalization to an independent test set remains
+unverified. Quality scores and citation support are recorded separately.
+The product continues to use `evidence-v2`. See the [final RAG evaluation](evaluations/rag/report.md#week-26-完整-30-題-generation-評分收尾).
 
 See the [development progress](docs/progress.md) for milestone history and the
 [roadmap](docs/development-roadmap.md) for planned capabilities.
@@ -565,8 +574,8 @@ actionability. In this pilot the scores show no quality gain from RAG. The RAG
 answers provide traceable sources, and specific supplemental examples still
 require attribution checks. The local pair directory contains `scores-v1.json`
 and the scored `review.md`. The approved rubric and original responses were preserved.
-The 30-question generation run is pending.
-See the [RAG report](evaluations/rag/report.md).
+The five-question pilot is a historical checkpoint. See the
+[completed 30-question evaluation](evaluations/rag/report.md#week-26-完整-30-題-generation-評分收尾).
 
 ### Run the Week 2.5 RAG HTTP endpoint
 
@@ -618,7 +627,7 @@ Observed locally: 167 offline tests passed and five MySQL tests were deselected.
 Swagger and the OpenAPI route were verified. A single HTTP request returned 200,
 using 2,457 input and 393 output tokens, in 23.099 seconds client wall time.
 The raw response is saved at `evaluations/rag/local/week2.5/api-smoke-v1.json`.
-Remote CI for the endpoint is pending. See the Streamlit section for the subsequent cold and warm HTTP measurements.
+See the Streamlit section for the subsequent cold and warm HTTP measurements.
 
 ### Run the Week 2.5 Streamlit interface
 
@@ -652,6 +661,8 @@ Locally, nine mocked AppTests and 167 non-MySQL backend tests passed. AppTest
 also submitted two live requests against one backend process, and the hosted
 Streamlit page returned HTTP 200. The first and subsequent frontend HTTP calls
 took 21.645 and 8.932 seconds. They used different questions. The smoke test
-checked rendered elements with AppTest. Browser interaction was not tested.
-Results are saved in
-`evaluations/rag/local/week2.5/streamlit-smoke-v1.json`. Remote CI is pending.
+checked rendered elements with AppTest. The user separately checked the UI in
+a browser on 2026-12-06 and confirmed normal operation. The earlier AppTest
+results are saved in `evaluations/rag/local/week2.5/streamlit-smoke-v1.json`.
+The API, MySQL, Qdrant, and Streamlit checks passed in
+[GitHub Actions](https://github.com/HaoHaola/danceflow-ai/actions/runs/47641347568).
