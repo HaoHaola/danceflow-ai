@@ -149,9 +149,11 @@ Use Pydantic request/response models, predictable error responses and OpenAPI/Sw
 
 **IBM focus:** Agent Fundamentals and LangChain/LangGraph agent topics.
 
-**Build:** `get_user_profile`, `get_training_history`, `search_dance_knowledge` and `draft_training_plan` tools; LangGraph state and simple routing; plan generation to validated JSON; user approval before persisting; training log CRUD and progress summary.
+**Internal checkpoint (stages 1–4):** The Coach workflow drafts and reviews plans, persists confirmations, records actual practice, and lets the model choose read tools. Confirmed feedback can inform later drafts. Fourth-stage regression coverage is in place. [Coach design and acceptance](week3-coach-design.md)
 
-**Acceptance:** a beginner and intermediate dancer each receive a feasible 7-day plan; duration constraints are met; tool errors have graceful handling; 15–20 agent test cases cover tool selection and invalid inputs.
+**Next:** Connect the internal workflow to a Coach HTTP API and verify the full flow over HTTP, including thread ownership, clarification, draft confirmation, duplicate retries, practice reports, and adaptation. The Coach UI is also pending. Week 3 remains in progress.
+
+**Acceptance target:** Verify feasible plans for beginner and intermediate dancers within their time limits. Cover tool failures, invalid input and approval in the full workflow. The original agent test target was 15–20 scenarios.
 
 ### Week 4 — Crew scheduling, RBAC and authorization
 

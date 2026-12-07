@@ -19,6 +19,7 @@ is a placeholder.
 | Week 2.4 | Selected exact dense top-10 → Qwen3-Reranker-0.6B with `evidence-v2` → top-5 after comparing instruction variants and BGE on the same 30 development questions. |
 | Week 2.5 | Verified OpenAI connectivity and the local RAG CLI. Reviewed both modes for five pilot questions and connected the FastAPI RAG endpoint to a single-question Streamlit interface. |
 | Week 2.6 | Completed the 30-question paired generation evaluation. The user manually verified the Streamlit RAG UI in a browser and confirmed normal operation. |
+| Week 3 (in progress) | The internal Coach workflow supports draft review, model-selected reads, confirmed practice reports, and plan adaptation using actual feedback. Coach HTTP and UI are pending. |
 
 On the 30-question development set, answer quality improved slightly with RAG
 (178/180 versus 172/180 for LLM-only). RAG scored higher on 3 questions,
@@ -27,7 +28,9 @@ unverified. Quality scores and citation support are recorded separately.
 The product continues to use `evidence-v2`. See the [final RAG evaluation](evaluations/rag/report.md#week-26-完整-30-題-generation-評分收尾).
 
 See the [development progress](docs/progress.md) for milestone history and the
-[roadmap](docs/development-roadmap.md) for planned capabilities.
+[roadmap](docs/development-roadmap.md) for planned capabilities. The
+[Week 3 Coach design](docs/week3-coach-design.md) records the internal workflow
+and its acceptance checks.
 
 ## Run the DF-001 backend
 
@@ -165,12 +168,15 @@ outside the current implementation.
 ## Save and read weekly training plans (DF-004)
 
 In Swagger UI at `/docs`, use `POST /api/v1/users` to create a local
-user or reuse an existing user ID. Submit the following JSON to
-`POST /api/v1/training-plans`, replacing `user_id` with that ID.
+user or reuse an existing user ID. For local development, set
+`DANCEFLOW_ENV=development` and `DANCEFLOW_DEV_USER_ID` to that ID in the
+backend process environment, then restart the backend. Use a loopback listener
+for this fixed identity. Submit the following JSON to `POST /api/v1/training-plans`.
+The optional legacy `user_id` field must match the backend actor if supplied.
 
 ```json
 {
-  "user_id": 1,
+  "start_date": "2026-12-09",
   "title": "Weekly Popping basics",
   "dance_style": "Popping",
   "level": "beginner",
@@ -184,8 +190,10 @@ user or reuse an existing user ID. Submit the following JSON to
 POST returns 201 after saving the plan and sessions together. Read the full
 result at `GET /api/v1/training-plans/{plan_id}`. Sessions are returned in
 input order. Monday is day 1, and multiple sessions can share a weekday.
-The plan repeats weekly. A user ID selects the owner record for local
-development. There is currently no caller authentication.
+A plan covers seven consecutive days beginning on `start_date`. A conflicting
+date range returns 409, and adjacent ranges are allowed. Existing records with
+unknown start dates remain readable. The plan APIs require a backend actor and
+return 401 when one is unavailable. Full login remains pending.
 
 `GET /api/v1/users/{user_id}/training-plans` returns `items`, `limit`, and
 `offset`. Each item contains the complete plan and its sessions. The page is

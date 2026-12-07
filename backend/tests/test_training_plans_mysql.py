@@ -1,9 +1,13 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 
+from app.actor import Actor, get_actor
+from app.main import app
 from app.models import TrainingSession
 
 
@@ -16,9 +20,14 @@ def create_user(client, email):
     return response.json()["id"]
 
 
-def plan_request(user_id):
+def bind_actor(monkeypatch, user_id):
+    monkeypatch.setitem(app.dependency_overrides, get_actor, lambda: Actor(user_id))
+
+
+def plan_request(user_id, start_date="2026-12-09"):
     return {
         "user_id": user_id,
+        "start_date": start_date,
         "title": f"Practice {uuid4().hex}",
         "dance_style": "Popping",
         "level": "beginner",
@@ -36,17 +45,20 @@ def save_plan(client, payload):
     return response.json()
 
 
-def test_save_read_order_and_paginate(mysql_api, mysql_user_email):
+def test_save_read_order_and_paginate(mysql_api, mysql_user_email, monkeypatch):
     client = mysql_api
     user_id = create_user(client, mysql_user_email())
     other_id = create_user(client, mysql_user_email())
+    bind_actor(monkeypatch, user_id)
     path = f"/api/v1/users/{user_id}/training-plans"
     assert client.get(path).json() == {"items": [], "limit": 10, "offset": 0}
 
     payload = plan_request(user_id)
     first = save_plan(client, payload)
+    bind_actor(monkeypatch, other_id)
     other = save_plan(client, plan_request(other_id))
-    latest = save_plan(client, plan_request(user_id))
+    bind_actor(monkeypatch, user_id)
+    latest = save_plan(client, plan_request(user_id, "2026-12-16"))
     assert first["id"] < other["id"] < latest["id"]
     assert first["created_at"].endswith("Z")
     assert first["goals"] == payload["goals"]
@@ -65,6 +77,9 @@ def test_save_read_order_and_paginate(mysql_api, mysql_user_email):
         "items": [first], "limit": 1, "offset": 1,
     }
     assert client.get(f"{path}?limit=1&offset=2").json() == {"items": [], "limit": 1, "offset": 2}
+    assert client.get(f"/api/v1/users/{other_id}/training-plans").status_code == 404
+    assert client.get(f"/api/v1/training-plans/{other['id']}").status_code == 404
+    bind_actor(monkeypatch, other_id)
     assert client.get(f"/api/v1/users/{other_id}/training-plans").json()["items"] == [other]
 
 
@@ -93,9 +108,10 @@ def test_foreign_keys(mysql_engine, table, sql, constraint):
         connection.rollback()
 
 
-def test_child_insert_failure_rolls_back_plan(mysql_api, mysql_engine, mysql_user_email):
+def test_child_insert_failure_rolls_back_plan(mysql_api, mysql_engine, mysql_user_email, monkeypatch):
     client = mysql_api
     user_id = create_user(client, mysql_user_email())
+    bind_actor(monkeypatch, user_id)
     payload = plan_request(user_id)
     inserted_plan_ids = []
 
@@ -127,3 +143,59 @@ def test_child_insert_failure_rolls_back_plan(mysql_api, mysql_engine, mysql_use
         ) == 0
 
     assert save_plan(client, payload)["user_id"] == user_id
+
+
+def test_overlap_boundaries_and_status(mysql_api, mysql_engine, mysql_user_email, monkeypatch):
+    user_id = create_user(mysql_api, mysql_user_email())
+    bind_actor(monkeypatch, user_id)
+    first = save_plan(mysql_api, plan_request(user_id))
+    for start_date in ("2026-12-03", "2026-12-09", "2026-12-15"):
+        assert mysql_api.post("/api/v1/training-plans", json=plan_request(user_id, start_date)).status_code == 409
+    save_plan(mysql_api, plan_request(user_id, "2026-12-02"))
+    save_plan(mysql_api, plan_request(user_id, "2026-12-16"))
+
+    with mysql_engine.begin() as connection:
+        connection.execute(text("UPDATE training_plans SET status = 'completed' WHERE id = :id"), {"id": first["id"]})
+    assert mysql_api.post("/api/v1/training-plans", json=plan_request(user_id)).status_code == 409
+
+    with mysql_engine.begin() as connection:
+        connection.execute(text("UPDATE training_plans SET status = 'cancelled' WHERE id = :id"), {"id": first["id"]})
+    assert save_plan(mysql_api, plan_request(user_id))["status"] == "active"
+
+
+def test_concurrent_overlapping_creates_commit_only_once(mysql_api, mysql_user_email, monkeypatch):
+    user_id = create_user(mysql_api, mysql_user_email())
+    bind_actor(monkeypatch, user_id)
+    start = Barrier(2)
+
+    def create(start_date):
+        start.wait(timeout=5)
+        return mysql_api.post("/api/v1/training-plans", json=plan_request(user_id, start_date))
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(create, "2026-12-09")
+        second = pool.submit(create, "2026-12-15")
+        assert sorted([first.result().status_code, second.result().status_code]) == [201, 409]
+    listed = mysql_api.get(f"/api/v1/users/{user_id}/training-plans").json()["items"]
+    assert len(listed) == 1
+    assert len(listed[0]["sessions"]) == 3
+
+
+def test_legacy_plan_without_start_date_is_readable(mysql_api, mysql_engine, mysql_user_email, monkeypatch):
+    user_id = create_user(mysql_api, mysql_user_email())
+    bind_actor(monkeypatch, user_id)
+    with mysql_engine.begin() as connection:
+        result = connection.execute(text("""
+            INSERT INTO training_plans (user_id, title, dance_style, level, goals)
+            VALUES (:user_id, 'Old plan', 'Popping', 'beginner', JSON_ARRAY('goal'))
+        """), {"user_id": user_id})
+        plan_id = result.lastrowid
+        connection.execute(text("""
+            INSERT INTO training_sessions
+            (plan_id, position, day_of_week, duration_minutes, focus, instructions)
+            VALUES (:plan_id, 0, 1, 20, 'Hit', 'Repeat')
+        """), {"plan_id": plan_id})
+    response = mysql_api.get(f"/api/v1/training-plans/{plan_id}")
+    assert response.status_code == 200
+    assert response.json()["start_date"] is None
+    assert save_plan(mysql_api, plan_request(user_id))["start_date"] == "2026-12-09"

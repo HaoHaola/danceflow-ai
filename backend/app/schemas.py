@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, EmailStr, Field, StringConstraints, field_validator
@@ -57,8 +58,7 @@ class TrainingSessionCreate(BaseModel):
     instructions: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
-class TrainingPlanCreate(BaseModel):
-    user_id: int = Field(strict=True, ge=1, le=2147483647)
+class TrainingPlanDetails(BaseModel):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     dance_style: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
     level: Literal["beginner", "intermediate", "advanced"]
@@ -68,12 +68,24 @@ class TrainingPlanCreate(BaseModel):
     sessions: list[TrainingSessionCreate] = Field(min_length=1, max_length=28)
 
 
+class TrainingPlanCreate(TrainingPlanDetails):
+    user_id: int | None = Field(default=None, strict=True, ge=1, le=2147483647)
+    start_date: date = Field(ge=date(1000, 1, 1), le=date(9999, 12, 25))
+    rationale: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)] | None = None
+
+
 class TrainingSessionResponse(TrainingSessionCreate):
     id: int
+    scheduled_date: date | None = Field(default=None, exclude_if=lambda value: value is None)
+    activities: list[dict] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
-class TrainingPlanResponse(TrainingPlanCreate):
+class TrainingPlanResponse(TrainingPlanDetails):
     id: int
+    user_id: int
+    start_date: date | None
+    rationale: str | None
+    status: Literal["active", "completed", "cancelled"]
     created_at: AwareDatetime
     sessions: list[TrainingSessionResponse] = Field(min_length=1, max_length=28)
 
@@ -112,3 +124,27 @@ class AskResponse(BaseModel):
     model: str
     usage: TokenUsage | None
     timings_ms: dict[str, float | None]
+
+
+class ActivityResult(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    activity_id: NonBlankText
+    status: Literal["completed", "partial", "not_attempted"]
+
+
+class TrainingRecordCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    session_id: int = Field(strict=True, gt=0, le=2147483647)
+    performed_on: date = Field(ge=date(1000, 1, 1))
+    actual_minutes: int = Field(strict=True, gt=0, le=1440)
+    activity_results: list[ActivityResult]
+    perceived_difficulty: int | None = Field(default=None, strict=True, ge=1, le=5)
+    feedback: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)] | None = None
+
+
+class TrainingRecordResponse(TrainingRecordCreate):
+    model_config = {"from_attributes": True}
+
+    id: int

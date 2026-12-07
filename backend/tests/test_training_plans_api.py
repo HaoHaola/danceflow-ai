@@ -7,6 +7,7 @@ from pymysql.err import IntegrityError as MySQLIntegrityError
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.actor import Actor, get_actor
 from app.db import get_db_session
 from app.main import app
 
@@ -15,6 +16,7 @@ from app.main import app
 def payload():
     return {
         "user_id": 7,
+        "start_date": "2026-12-09",
         "title": " Popping ",
         "dance_style": " Popping ",
         "level": "beginner",
@@ -29,6 +31,8 @@ def payload():
 @pytest.fixture
 def api():
     session = Mock(spec=Session)
+    session.in_transaction.return_value = False
+    session.scalar.side_effect = [7, None]
 
     def flush():
         plan = session.add.call_args.args[0]
@@ -38,12 +42,14 @@ def api():
             item.id = 91 + item.position
 
     session.flush.side_effect = flush
+    app.dependency_overrides[get_actor] = lambda: Actor(7)
     app.dependency_overrides[get_db_session] = lambda: session
     try:
         with TestClient(app) as client:
             yield client, session
     finally:
         app.dependency_overrides.pop(get_db_session)
+        app.dependency_overrides.pop(get_actor, None)
 
 
 def test_create_and_read(api, payload):
@@ -54,6 +60,8 @@ def test_create_and_read(api, payload):
     assert data == {
         **payload,
         "id": 42,
+        "rationale": None,
+        "status": "active",
         "title": "Popping",
         "dance_style": "Popping",
         "goals": ["Hit on beat"],
@@ -64,9 +72,10 @@ def test_create_and_read(api, payload):
             for index, item in enumerate(payload["sessions"])
         ],
     }
-    assert [call[0] for call in session.method_calls] == ["get", "add", "flush", "refresh", "commit"]
+    assert [call[0] for call in session.method_calls] == ["in_transaction", "scalar", "scalar", "add", "flush", "refresh", "commit"]
     plan = session.add.call_args.args[0]
-    session.get.return_value = plan
+    session.scalar.side_effect = None
+    session.scalar.return_value = plan
     session.scalars.return_value = [plan]
     assert client.get("/api/v1/training-plans/42").json() == data
     assert client.get("/api/v1/users/7/training-plans?limit=2&offset=1").json() == {
@@ -113,6 +122,8 @@ def test_list_bounds_and_empty(api, payload):
 
 def test_missing_records(api, payload):
     client, session = api
+    session.scalar.side_effect = None
+    session.scalar.return_value = None
     session.get.return_value = None
     assert client.post("/api/v1/training-plans", json=payload).status_code == 404
     assert client.get("/api/v1/training-plans/42").status_code == 404
@@ -166,3 +177,54 @@ def test_draft_still_works_without_database(api):
         "weekly_minutes": 60,
     }
     assert not session.method_calls
+
+
+def test_actor_cannot_create_or_list_another_users_plans(api, payload):
+    client, session = api
+    payload["user_id"] = 8
+    assert client.post("/api/v1/training-plans", json=payload).status_code == 404
+    assert client.get("/api/v1/users/8/training-plans").status_code == 404
+    assert not session.method_calls
+
+
+def test_actor_can_create_without_body_user_id(api, payload):
+    client, _ = api
+    del payload["user_id"]
+    response = client.post("/api/v1/training-plans", json=payload)
+    assert response.status_code == 201
+    assert response.json()["user_id"] == 7
+
+
+def test_overlap_rolls_back(api, payload):
+    client, session = api
+    session.scalar.side_effect = [7, 23]
+    assert client.post("/api/v1/training-plans", json=payload).status_code == 409
+    session.add.assert_not_called()
+    session.rollback.assert_called_once()
+
+
+@pytest.mark.parametrize("invalid_date", [None, "2026-02-30", "9999-12-26", "0999-12-31"])
+def test_invalid_plan_dates(api, payload, invalid_date):
+    client, session = api
+    payload["start_date"] = invalid_date
+    assert client.post("/api/v1/training-plans", json=payload).status_code == 422
+    session.add.assert_not_called()
+
+
+@pytest.mark.parametrize("environment,user_id,expected", [
+    ("development", "7", 200),
+    ("production", "7", 401),
+    ("", "7", 401),
+    ("development", "", 401),
+    ("development", "invalid", 401),
+])
+def test_dev_actor_requires_explicit_configuration(api, monkeypatch, environment, user_id, expected):
+    client, session = api
+    monkeypatch.delitem(app.dependency_overrides, get_actor)
+    monkeypatch.setenv("DANCEFLOW_ENV", environment)
+    monkeypatch.setenv("DANCEFLOW_DEV_USER_ID", user_id)
+    session.scalars.return_value = []
+    response = client.get("/api/v1/users/7/training-plans", headers={"X-User-ID": "7"})
+    assert response.status_code == expected
+    if expected == 401:
+        assert not session.method_calls

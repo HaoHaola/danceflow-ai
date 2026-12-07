@@ -165,3 +165,43 @@ Week 2.3 的交付檔案如下。
 - **啟動**。依 README 先啟動 Qdrant 並確認已載入鎖定向量，再以 RAG runtime 啟動 FastAPI（`127.0.0.1:8765`），最後啟動 Streamlit（`127.0.0.1:8501`）。可在 FastAPI 的 `/docs` 試用 `POST /api/v1/knowledge/ask`。 [FastAPI 與 Streamlit 啟動指令](../README.md#run-the-week-25-streamlit-interface)
 - **測試**。在 `backend/` 執行 `env -u OPENAI_API_KEY PYTHON_DOTENV_DISABLED=1 .venv/bin/python -m pytest -m 'not mysql'` 跑離線 API 測試。在 `frontend/` 執行 `.venv/bin/python -m pytest` 跑 AppTest。MySQL 與 Qdrant 另有整合 CI jobs。
 - **限制與後續**。30 題為開發集，每題每模式只生成一次，評分經 ChatGPT 協助及使用者裁決。引用支持與回答品質分開判定。保留 `evidence-v2`，覆蓋性與互補選段、獨立測試集、dense／rerank 配對生成比較延後。Week 3 的 Personalized Coach、LangGraph 與訓練紀錄依 roadmap 另行展開。 [開發路線圖](development-roadmap.md#week-3--personalized-coach-langgraph-and-training-history)
+
+### Week 3 第一階段：計畫資料相容與共用 service
+
+- 沿用 `users`、`training_plans`、`training_sessions` 及既有欄位。Migration `3a8c917be402` 加入 `start_date`、`rationale`、`status` 與日期查詢 index，舊計畫保留空日期且不參與重疊判定。
+- 新計畫覆蓋使用者指定日起連續七天。共用 service 在同一交易先鎖定使用者列，再查未取消計畫是否重疊，最後一起提交 plan 和 sessions。相交回 409，相鄰允許。既有正式計畫路由由後端 actor 驗證歸屬；本機固定身分須顯式設定 `DANCEFLOW_ENV=development` 和 `DANCEFLOW_DEV_USER_ID`。
+- 本機 backend 離線回歸 180 passed、8 deselected。隔離 MySQL 8.4 套用 Alembic 至 head，MySQL 整合測試 8 passed、180 deselected，包含舊資料、所有權、日期邊界、並行重疊及原子寫入。僅見既有 Starlette／Alembic 棄用警告。
+- 正式登入、Coach graph、草稿確認、thread 與 idempotency、結構化活動及訓練回報待後續。計畫狀態目前沒有變更 API。 [Week 3 設計](week3-coach-design.md)
+
+### Week 3 第二階段：離線可測的 Coach 草稿
+
+- 新增內部 LangGraph 流程，使用人員隔離的記憶體 checkpoint 接收結構化局部需求、追問缺欄、讀取近期計畫與 RAG 證據並驗證七天草稿。失敗清除舊草稿，驗證成功才更新版號。無正式計畫寫入。
+- 新增 13 個 Coach 離線案例。Backend 非 MySQL 回歸 193 passed、8 deselected。替換 OpenAI、RAG 與資料庫依賴，未執行真實生成或檢索。
+- 後續接入自由文字需求擷取、profile 與實際練習回饋、持久 thread、確認及正式寫入。 [Week 3 設計](week3-coach-design.md)
+
+- **Week 3 Coach 真實 smoke**。隔離 MySQL 8.4、鎖定本機 Qdrant／evidence-v2 和 OpenAI。首批及診斷批第 1 輪追問通過、第 2 輪生成失敗、第 3 輪未執行，診斷批確認 HTTP 400。移除 Coach 額外傳入的 `json_object` 格式參數，保留 JSON 指示及 schema 驗證，重測三輪皆通過。各輪耗時 2.5／45,960.5／36,935.1 ms，版本 0／1／2，生成嘗試 0／1／1。兩版各兩場，從每場 20 分鐘修訂為每場 12 分鐘。逐字稿支持主要動作，v1 有一處較弱的附加引用。完整紀錄與草稿在本機 `evaluations/rag/local/week3/coach-smoke-review.md`。離線 backend 回歸 194 passed、8 deselected。
+
+- **Week 3 自由文字需求擷取完成**。同一 thread 的五輪真實 smoke 依序通過缺欄追問、完整需求、10 或 15 分鐘的歧義追問、只改為 12 分鐘、只改目標。狀態為 needs_input／draft_ready／needs_input／draft_ready／draft_ready，草稿版本 0／1／1／2／3。Bounce 與 Running Man 查詢實際取回的五段來源僅一段重疊。Backend 離線回歸 199 passed、8 deselected。結果保留於忽略的本機 `evaluations/rag/local/week3/coach-text-smoke.json`。下一階段接 Review Plan 與 Save Plan。
+
+### Week 3 第三階段：確認與正式保存
+
+- `CoachWorkflow` 串接 Review Plan 的 interrupt/resume 和 Save Plan。MySQL 記錄 thread owner，以每-thread advisory lock 保護修改、確認與取消。單主機共用的 SQLite checkpoint 支援程序重啟。
+- Migration `7d25cf2e30d1` 加入 thread、確認結果、session 日期及活動資料。受信任的確認包含草稿版本和 idempotency key。共用 plan service 在同一 MySQL 交易儲存 plan、sessions 和回執，保留七天日期不重疊的規則。若已提交而 checkpoint 未更新，重試回傳原 plan ID。
+- Backend 離線 199 passed、14 deselected。隔離 MySQL 8.4 套用 Alembic head，整合 14 passed、199 deselected。涵蓋跨使用者、重啟恢復、等待澄清及舊版拒絕、並行修改與確認、重複提交、跨 thread 日期重疊、交易回滾與 SQLite checkpoint 寫入失敗後重試。
+- 目前為內部 service，未新增 Coach HTTP 或 UI。引用支持與來源 ID 驗證分開，第四階段才加入實際訓練回報。 [Week 3 設計](week3-coach-design.md)
+
+### Week 3 第四階段：Training Record 與自主工具
+
+- 持久化 Coach 啟用 LangChain tool calling，模型自主選查正式計畫、查自述練習或檢索教材，接收 ToolMessage 後可再查。每輪上限 4 次模型選擇、6 個工具。既有草稿 smoke 保留固定工具路徑。
+- Training Record 保存每次練習的實際日期、分鐘、逐項狀態與選填難度、心得。沿用 owner、thread lock、草稿確認與 idempotency。分次回報保留個別資料；已有回報的計畫活動禁止修改。
+- 首次真實 smoke 找到候選，第二輪工具流程失敗，後續未執行。重測四輪全通過。模型曾選正式計畫查詢、實際歷史及舞蹈知識。回報 8 分鐘、部分完成、難度 5；無確認前寫入，重試仍為同一筆。新草稿以實際回報安排 8 分鐘雙腳 Bounce，在 12 分鐘上限內暫緩換重心。完整 trace 與生成輸入在本機 `evaluations/rag/local/week3/coach-record-smoke-diagnostic.json`。
+- 已驗證的入口為內部 CoachWorkflow；公開 Coach HTTP/UI 尚未接上。來源 ID 存在性與內容支持仍分開。 [Week 3 設計](week3-coach-design.md#15-第四階段自主讀取與實際練習回報)
+- 驗證：backend 非 MySQL 206 passed、15 deselected。隔離 MySQL 8.4 套用 migration `829aa67fbee1`，整合套件 15 passed。真實重測各輪耗時 8.138／8.665／0.059／33.424 秒。`git diff --check` 通過。
+
+
+#### 2026-12-08 第四階段補測 checkpoint
+
+- 新增 22 個回歸案例，涵蓋回報歧義、session／activity 驗證、自主工具邊界、所有者隔離、活動資料保護、交易回滾及 checkpoint 故障後的重試。
+- 修正「這次練習 10 或 15 分鐘」把 10 誤認為 session ID。場次明確寫作 `session 20`、`session ID 20`、`場次 20`、`練習 #20` 或 `練習 ID 20`。需澄清時不產生可確認草稿，也不寫入回報。
+- 實測 backend 離線 224 passed／19 deselected，隔離 MySQL 8.4 整合 19 passed／224 deselected，`git diff --check` 通過。本輪語意歧義測試用 mock，未重跑真實 LLM。先前四輪 smoke 的自動驗收與人工品質判讀見設計文件。
+- 第四階段在內部 `CoachWorkflow` 驗收完成。下次接 Coach HTTP API 並走完整 HTTP 驗收。Coach UI 待接入，Week 3 尚未整體完成。 [Week 3 設計](week3-coach-design.md#16-第四階段補測與驗收紀錄)

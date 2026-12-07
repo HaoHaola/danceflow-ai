@@ -13,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app import db
 from app.main import app
-from app.models import TrainingPlan, TrainingSession, User
+from app.models import CoachSaveReceipt, CoachThread, TrainingPlan, TrainingRecord, TrainingSession, User
 
 
 def pytest_configure(config):
@@ -92,7 +92,12 @@ def mysql_user_email(mysql_engine):
         with mysql_engine.begin() as connection:
             verify_database(connection, mysql_engine.url.database)
             user_ids = select(User.id).where(User.email.in_(emails))
+            thread_ids = select(CoachThread.id).where(CoachThread.user_id.in_(user_ids))
+            connection.execute(delete(CoachSaveReceipt).where(CoachSaveReceipt.thread_id.in_(thread_ids)))
+            connection.execute(delete(CoachThread).where(CoachThread.user_id.in_(user_ids)))
             plan_ids = select(TrainingPlan.id).where(TrainingPlan.user_id.in_(user_ids))
+            session_ids = select(TrainingSession.id).where(TrainingSession.plan_id.in_(plan_ids))
+            connection.execute(delete(TrainingRecord).where(TrainingRecord.session_id.in_(session_ids)))
             connection.execute(delete(TrainingSession).where(TrainingSession.plan_id.in_(plan_ids)))
             connection.execute(delete(TrainingPlan).where(TrainingPlan.user_id.in_(user_ids)))
             connection.execute(delete(User).where(User.email.in_(emails)))
